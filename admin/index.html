@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Admin — Makers Trees</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔐</text></svg>">
+  <link rel="stylesheet" href="../css/style.css">
+  <style>
+    main { max-width: 1200px; }
+    .stats { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+    .stat { background: #0b1f16; border-radius: 10px; padding: 10px 16px; text-align: center; min-width: 130px; }
+    .stat b { display: block; font-size: 1.6rem; color: var(--gold); }
+    .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: center; }
+    .toolbar button, .login button { font: inherit; border: 0; border-radius: 8px; padding: 8px 14px; cursor: pointer; }
+    .btn-red { background: var(--red); color: #fff; font-weight: 700; }
+    .btn-soft { background: #ffffff22; color: #fff; }
+    table.res td, table.res th { vertical-align: middle; }
+    tr.player { cursor: pointer; }
+    tr.player:hover { background: #ffffff0d; }
+    tr.detail td { background: #0b1f16; }
+    .guesses { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; padding: 6px 0; }
+    .g { display: flex; gap: 8px; align-items: center; background: #12301f; border-radius: 8px; padding: 4px; font-size: .85rem; }
+    .g img { width: 44px; height: 58px; object-fit: cover; border-radius: 6px; }
+    .ok { color: #7ee08a; } .ko { color: #ff9b9b; }
+    .treestats { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+    .ts { background: #0b1f16; border-radius: 10px; overflow: hidden; font-size: .85rem; }
+    .ts img { width: 100%; aspect-ratio: 3/4; object-fit: cover; display: block; }
+    .ts div { padding: 6px 8px; }
+    .bar { height: 6px; background: #ffffff22; border-radius: 3px; overflow: hidden; margin-top: 4px; }
+    .bar i { display: block; height: 100%; background: var(--gold); }
+    .login { max-width: 360px; margin: 40px auto; display: flex; flex-direction: column; gap: 10px; }
+    .login input { min-width: 0; }
+    .muted { color: var(--muted); font-size: .85rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>🔐 Admin Makers Trees</h1>
+    <p>Réservé à l'organisateur. <a href="../index.html">← Retour au jeu</a></p>
+  </header>
+  <main id="app"></main>
+  <script type="module">
+    import { SUPABASE_URL, SUPABASE_ANON_KEY } from "../js/config.js";
+    import { esc, formatCountdown, PRIZES, medal } from "../js/common.js";
+
+    const app = document.getElementById("app");
+    const KEY = "mt:admin";
+    let data = null, trees = null, open = new Set(), timer = null;
+
+    async function rpc(fn, body) {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
+        method: "POST",
+        headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}`, "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(json?.message || `Erreur ${res.status}`);
+      return json;
+    }
+    const fmt = (d) => new Date(d).toLocaleString("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+    function login(msg = "") {
+      clearInterval(timer);
+      app.innerHTML = `<form class="panel login" id="f">
+        <label for="pw">Mot de passe</label>
+        <input type="password" id="pw" autocomplete="current-password" required autofocus>
+        <button class="btn-red">Entrer</button>
+        <span class="error">${esc(msg)}</span></form>`;
+      document.getElementById("f").onsubmit = async (e) => {
+        e.preventDefault();
+        const pw = document.getElementById("pw").value;
+        e.target.querySelector("button").disabled = true;
+        try { await load(pw); sessionStorage.setItem(KEY, pw); start(pw); }
+        catch (err) { login(err.message.includes("BAD_PASSWORD") ? "Mot de passe incorrect." : err.message); }
+      };
+    }
+
+    async function load(pw) {
+      if (!trees) trees = (await (await fetch("../data/trees.json", { cache: "no-store" })).json()).trees;
+      data = await rpc("admin_results", { p_password: pw });
+    }
+
+    function start(pw) {
+      render(pw);
+      clearInterval(timer);
+      timer = setInterval(async () => { try { await load(pw); render(pw); } catch {} }, 20000);
+    }
+
+    function render(pw) {
+      const subs = data.submissions, total = trees.length;
+      const revealAt = new Date(data.reveal_at), revealed = new Date(data.now) >= revealAt;
+      const avg = subs.length ? (subs.reduce((a, s) => a + s.score, 0) / subs.length).toFixed(1) : "–";
+      const perTree = trees.map((t, i) => {
+        const ok = subs.filter((s) => s.guesses[t.id] === data.answers[t.id]).length;
+        return { t, i, ok, pct: subs.length ? Math.round((ok / subs.length) * 100) : 0 };
+      });
+      app.innerHTML = `
+        <div class="panel">
+          <div class="stats">
+            <div class="stat"><b>${subs.length}</b>participants</div>
+            <div class="stat"><b>${avg}</b>score moyen / ${total}</div>
+            <div class="stat"><b>${subs[0] ? subs[0].score + "/" + total : "–"}</b>meilleur score</div>
+            <div class="stat"><b>${revealed ? "Dévoilé" : formatCountdown(revealAt - new Date(data.now))}</b>${revealed ? "résultats publics" : "avant révélation (" + fmt(revealAt).slice(0, 5) + ")"}</div>
+          </div>
+        </div>
+        <div class="panel toolbar">
+          <button class="btn-soft" id="refresh">↻ Rafraîchir</button>
+          ${revealed
+            ? `<button class="btn-soft" id="unreveal">↩︎ Remettre la révélation à 17h</button>`
+            : `<button class="btn-red" id="reveal">🎉 Dévoiler les résultats maintenant</button>`}
+          <button class="btn-soft" id="csv">⬇︎ Export CSV</button>
+          <button class="btn-soft" id="logout">Se déconnecter</button>
+          <span class="muted">Mise à jour auto toutes les 20 s · ${fmt(data.now)}</span>
+        </div>
+        <div class="panel">
+          <h2>Participants <span class="muted">(clique sur une ligne pour voir ses réponses)</span></h2>
+          ${subs.length ? `<table class="res"><thead><tr><th>#</th><th>Joueur</th><th>E-mail</th><th>Score</th><th>Joué à</th></tr></thead><tbody>
+            ${subs.map((s, i) => `
+              <tr class="player" data-i="${i}">
+                <td class="rank">${medal(i)}</td>
+                <td>${esc(s.player)}${PRIZES[i] ? `<div class="prize">🎁 ${esc(PRIZES[i])}</div>` : ""}</td>
+                <td>${esc(s.email || "")}</td>
+                <td><b>${s.score}</b> / ${s.total}</td>
+                <td>${fmt(s.created_at)}</td></tr>
+              ${open.has(i) ? `<tr class="detail"><td colspan="5"><div class="guesses">
+                ${trees.map((t, j) => {
+                  const g = s.guesses[t.id], good = g === data.answers[t.id];
+                  return `<div class="g"><img src="../${esc(t.image)}" alt=""><div>#${j + 1}<br>
+                    <span class="${good ? "ok" : "ko"}">${good ? "✓" : "✗"} ${esc(g || "—")}</span>
+                    ${good ? "" : `<br><span class="muted">→ ${esc(data.answers[t.id] || "?")}</span>`}</div></div>`;
+                }).join("")}</div></td></tr>` : ""}`).join("")}
+          </tbody></table>` : `<p class="notice">Personne n'a encore joué.</p>`}
+        </div>
+        <div class="panel">
+          <h2>Par sapin <span class="muted">(bonne réponse et taux de réussite)</span></h2>
+          <div class="treestats">${perTree.map(({ t, i, ok, pct }) => `
+            <div class="ts"><img src="../${esc(t.image)}" alt="Sapin ${i + 1}"><div>
+              <b>#${i + 1} · ${esc(data.answers[t.id] || "?")}</b><br>${ok}/${subs.length} trouvé (${pct} %)
+              <div class="bar"><i style="width:${pct}%"></i></div></div></div>`).join("")}</div>
+        </div>`;
+
+      app.querySelectorAll("tr.player").forEach((tr) => tr.onclick = () => {
+        const i = +tr.dataset.i; open.has(i) ? open.delete(i) : open.add(i); render(pw);
+      });
+      document.getElementById("refresh").onclick = async () => { await load(pw); render(pw); };
+      document.getElementById("logout").onclick = () => { sessionStorage.removeItem(KEY); login(); };
+      document.getElementById("csv").onclick = () => {
+        const head = ["rang", "joueur", "email", "score", "total", "joue_a", ...trees.map((_, j) => `sapin_${j + 1}`)];
+        const rows = subs.map((s, i) => [i + 1, s.player, s.email, s.score, s.total, fmt(s.created_at), ...trees.map((t) => s.guesses[t.id] || "")]);
+        const csv = [head, ...rows].map((r) => r.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(";")).join("\n");
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv" }));
+        a.download = "makers-trees-resultats.csv"; a.click();
+      };
+      const setReveal = async (at, msg) => {
+        if (!confirm(msg)) return;
+        try { await rpc("admin_set_reveal", { p_password: pw, p_at: at }); await load(pw); render(pw); }
+        catch (e) { alert(e.message); }
+      };
+      document.getElementById("reveal")?.addEventListener("click", () =>
+        setReveal(new Date().toISOString(), "Dévoiler maintenant ? Le jeu sera fermé, scores, classement et réponses deviennent publics."));
+      document.getElementById("unreveal")?.addEventListener("click", () =>
+        setReveal("2026-12-22T17:00:00+01:00", "Remettre la révélation à 17h ? Les résultats seront de nouveau cachés et le jeu rouvert jusqu'à 17h."));
+    }
+
+    const saved = sessionStorage.getItem(KEY);
+    if (saved) { try { await load(saved); start(saved); } catch { login(); } } else login();
+  </script>
+</body>
+</html>
