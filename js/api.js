@@ -7,6 +7,7 @@ const MESSAGES = {
   GAME_CLOSED: "Le jeu est terminé, les réponses sont publiées !",
   INVALID_EMAIL: "Entre ton adresse e-mail @make.org.",
   INVALID_GUESSES: "Réponses invalides.",
+  INVALID_VOTE: "Vote invalide.",
   NOT_OPEN: "Le jeu ouvre à 14h, encore un peu de patience !",
   NOT_YET: "Patience… les réponses arrivent à 17h !",
 };
@@ -97,7 +98,45 @@ export async function loadSchedule() {
   } catch { /* on garde les horaires par défaut */ }
 }
 
+// ── TreeMatch ──
+const TM_KEY = "makers-trees:test-treematch";
+const tmDb = () => JSON.parse(localStorage.getItem(TM_KEY) || '{"votes":{}}');
+const tmMock = {
+  async vote(email, treeId, winner) {
+    const e = String(email || "").trim().toLowerCase();
+    if (!/^[a-z0-9][a-z0-9._%+-]*@make\.org$/.test(e)) fail("INVALID_EMAIL");
+    const db = tmDb(); db.votes[e] ??= {};
+    const recorded = !(treeId in db.votes[e]);
+    if (recorded) db.votes[e][treeId] = winner;
+    localStorage.setItem(TM_KEY, JSON.stringify(db));
+    return { recorded };
+  },
+  async myVotes(email) {
+    const v = tmDb().votes[String(email || "").trim().toLowerCase()] || {};
+    return Object.entries(v).map(([tree_id, winner]) => ({ tree_id, winner }));
+  },
+  async results() {
+    // vos votes + 7 votants fictifs
+    const data = await loadData(); const db = tmDb();
+    const voters = Object.keys(db.votes).length + 7;
+    const duels = data.trees.map((t, i) => {
+      const fake = (i * 37 + 11) % 8; let challenger = fake, tree = 7 - fake;
+      for (const v of Object.values(db.votes)) { if (v[t.id] === "challenger") challenger++; if (v[t.id] === "tree") tree++; }
+      return { tree_id: t.id, challenger, tree };
+    });
+    return { voters, duels };
+  },
+};
+export const tmVote = (email, treeId, winner) =>
+  TEST_PHASE ? tmMock.vote(email, treeId, winner) : rpc("treematch_vote", { p_email: email, p_tree_id: treeId, p_winner: winner });
+export const tmMyVotes = (email) => (TEST_PHASE ? tmMock.myVotes(email) : rpc("treematch_my_votes", { p_email: email }));
+export const tmResults = () => (TEST_PHASE ? tmMock.results() : rpc("treematch_results"));
+export async function loadTreematch() {
+  const res = await fetch(new URL("../data/treematch.json", import.meta.url), { cache: "no-store" });
+  return res.json();
+}
+
 export async function loadData() {
-  const res = await fetch("data/trees.json", { cache: "no-store" });
+  const res = await fetch(new URL("../data/trees.json", import.meta.url), { cache: "no-store" });
   return res.json();
 }

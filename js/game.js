@@ -126,6 +126,7 @@ async function onSubmit(e) {
   try {
     const res = await submitGuesses(email, assign);
     const record = { name: res.player, player: res.player };
+    localStorage.setItem("makers-trees:email", email);
     localStorage.setItem(PLAYED_KEY, JSON.stringify(record));
     showResult(record);
   } catch (err) {
