@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Réponses — Makers Trees 🎄</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎁</text></svg>">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header>
+    <a class="logo" href="https://make.org" target="_blank" rel="noopener"><img src="assets/logo-make-org.png" alt="Make.org" width="180" height="93"></a>
+    <h1>🎁 Les bonnes réponses</h1><p>Dévoilées le 22 décembre à 17h (heure de Paris).</p></header>
+  <nav>
+    <a href="index.html">Jouer</a>
+    <a href="leaderboard.html">Classement</a>
+    <a href="answers.html" class="active">Réponses (17h)</a>
+  </nav>
+  <main id="app"><p class="notice">Chargement…</p></main>
+  <script type="module">
+    import { getAnswers, loadData, loadSchedule } from "./js/api.js";
+    import { REVEAL_AT, now, TEST_PHASE } from "./js/config.js";
+    import { $, esc, snow, formatCountdown, PLAYED_KEY, openLightbox } from "./js/common.js";
+    snow();
+    const app = $("#app");
+    const [data] = await Promise.all([loadData(), loadSchedule()]);
+
+    function waiting() {
+      const tick = () => {
+        const left = REVEAL_AT - now();
+        if (left <= 0) { clearInterval(iv); setTimeout(reveal, 2000); return; }
+        app.innerHTML = `<div class="panel"><p class="notice">Les réponses seront dévoilées dans</p>
+          <div class="countdown">${formatCountdown(left)}</div>
+          <p class="notice">En attendant : <a href="index.html">joue</a> ou <a href="leaderboard.html">regarde le classement</a>.</p></div>`;
+      };
+      const iv = setInterval(tick, 1000); tick();
+      // Révélation anticipée possible : on revérifie les horaires toutes les 30 s
+      const poll = setInterval(async () => { await loadSchedule(); if (now() >= REVEAL_AT) { clearInterval(poll); clearInterval(iv); reveal(); } }, 30000);
+    }
+
+    async function reveal() {
+      try {
+        const answers = Object.fromEntries((await getAnswers()).map((a) => [a.tree_id, a.maker]));
+        app.innerHTML = `${TEST_PHASE ? `<div class="panel notice">🧪 <b>Réponses fictives</b>, tirées au hasard pour le test : ce ne sont <b>pas</b> les vraies.
+            Les vraies réponses ne sont jamais chargées en mode test, elles seront dévoilées ici à 17h.</div>` : ""}<div class="grid">${data.trees.map((t, i) => `
+          <div class="tree correct"><img src="${esc(t.image)}" alt="Sapin n°${i + 1}">
+            <div class="meta"><span class="num">#${i + 1}</span>
+            <span class="tag">${esc(answers[t.id] ?? "?")}</span></div></div>`).join("")}</div>
+          <p class="notice"><a href="leaderboard.html">🏆 Voir qui a gagné</a></p>`;
+        const items = data.trees.map((t, i) => ({ src: t.image, caption: `Sapin #${i + 1} : ${esc(answers[t.id] ?? "?")}` }));
+        app.querySelectorAll(".tree img").forEach((img, i) => { img.onclick = () => openLightbox(items, i); });
+      } catch (e) {
+        if (e.code === "NOT_YET") return waiting();
+        app.innerHTML = `<div class="panel notice error">${esc(e.message)}</div>`;
+      }
+    }
+
+    now() < REVEAL_AT ? waiting() : reveal();
+  </script>
+</body>
+</html>

@@ -1,0 +1,67 @@
+{
+  "open": true,
+  "trees": [
+    {
+      "id": "1f6e85f7",
+      "image": "assets/trees/1f6e85f7.jpg"
+    },
+    {
+      "id": "87f8e813",
+      "image": "assets/trees/87f8e813.jpg"
+    },
+    {
+      "id": "c3356524",
+      "image": "assets/trees/c3356524.jpg"
+    },
+    {
+      "id": "ec02304d",
+      "image": "assets/trees/ec02304d.jpg"
+    },
+    {
+      "id": "8ba0ea2a",
+      "image": "assets/trees/8ba0ea2a.jpg"
+    },
+    {
+      "id": "ee2fcb36",
+      "image": "assets/trees/ee2fcb36.jpg"
+    },
+    {
+      "id": "aad6f918",
+      "image": "assets/trees/aad6f918.jpg"
+    },
+    {
+      "id": "f3c43c44",
+      "image": "assets/trees/f3c43c44.jpg"
+    },
+    {
+      "id": "6df81593",
+      "image": "assets/trees/6df81593.jpg"
+    },
+    {
+      "id": "d697312c",
+      "image": "assets/trees/d697312c.jpg"
+    },
+    {
+      "id": "ab4c9ea4",
+      "image": "assets/trees/ab4c9ea4.jpg"
+    },
+    {
+      "id": "7550a39e",
+      "image": "assets/trees/7550a39e.jpg"
+    }
+  ],
+  "makers": [
+    "Alicia",
+    "Ann-Lise",
+    "Emie",
+    "Jonas",
+    "Marthe",
+    "Olivier",
+    "Pauline",
+    "Rayane",
+    "Rémi et Manon",
+    "Ségolène",
+    "Sylvia",
+    "Thomas"
+  ]
+}

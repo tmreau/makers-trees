@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Classement — Makers Trees 🎄</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏆</text></svg>">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header>
+    <a class="logo" href="https://make.org" target="_blank" rel="noopener"><img src="assets/logo-make-org.png" alt="Make.org" width="180" height="93"></a>
+    <h1>🏆 Classement</h1><p>Dévoilé à 17h. Meilleur score d'abord ; à égalité, le plus rapide à avoir joué passe devant.</p></header>
+  <nav>
+    <a href="index.html">Jouer</a>
+    <a href="leaderboard.html" class="active">Classement</a>
+    <a href="answers.html">Réponses (17h)</a>
+  </nav>
+  <main><div class="panel" id="board"><p class="notice">Chargement…</p></div><div id="prizes"></div></main>
+  <script type="module">
+    import { getLeaderboard, loadSchedule } from "./js/api.js";
+    import { REVEAL_AT, now } from "./js/config.js";
+    import { $, esc, snow, formatCountdown, PLAYED_KEY, PRIZES, medal, prizesHtml, goPhase } from "./js/common.js";
+    snow();
+    $("#prizes").innerHTML = prizesHtml();
+    const me = (JSON.parse(localStorage.getItem(PLAYED_KEY) || "null") || {}).name?.toLowerCase();
+    const time = (d) => new Date(d).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
+    async function load() {
+      try {
+        const [rows] = await Promise.all([getLeaderboard(), loadSchedule()]);
+        if (rows.length && rows[0].score === null) {
+          $("#board").innerHTML = `<p class="notice">Le classement sera dévoilé à <b>17h</b> dans</p>
+            <div class="countdown" id="cd">${formatCountdown(REVEAL_AT - now())}</div>
+            <p class="notice">🎄 <b>${rows.length}</b> participant${rows.length > 1 ? "s" : ""} pour l'instant :</p>
+            <p class="notice">${rows.map((r) => `<span class="tag ${r.player.toLowerCase() === me ? "selected" : ""}">${esc(r.player)}</span>`).join(" ")}</p>`;
+          return;
+        }
+        $("#board").innerHTML = rows.length
+          ? `<table><thead><tr><th>#</th><th>Maker</th><th>Score</th><th>Joué à</th></tr></thead><tbody>
+              ${rows.map((r, i) => `<tr class="${r.player.toLowerCase() === me ? "me" : ""}">
+                <td class="rank">${medal(i)}</td><td>${esc(r.player)}${PRIZES[i] ? `<div class="prize">🎁 ${esc(PRIZES[i])}</div>` : ""}</td>
+                <td><b>${r.score}</b> / ${r.total}</td><td>${time(r.created_at)}</td></tr>`).join("")}
+             </tbody></table>`
+          : `<p class="notice">Personne n'a encore joué. <a href="index.html">Sois le premier !</a></p>`;
+      } catch (e) {
+        $("#board").innerHTML = `<p class="notice error">${esc(e.message)}</p>`;
+      }
+    }
+    load();
+    setInterval(load, 30000);
+    setInterval(() => { const c = document.getElementById("cd"); if (!c) return;
+      const left = REVEAL_AT - now(); if (left <= 0) goPhase("after"); else c.textContent = formatCountdown(left); }, 1000);
+    if (REVEAL_AT > now()) setTimeout(load, REVEAL_AT - now() + 3000);
+  </script>
+</body>
+</html>
