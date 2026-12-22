@@ -20,7 +20,9 @@
     tr.player { cursor: pointer; }
     tr.player:hover { background: #ffffff0d; }
     tr.detail td { background: #0b1f16; }
-    .guesses { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; padding: 6px 0; }
+    .guesses { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; padding: 6px 0; }
+    @media (max-width: 900px) { .guesses { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (max-width: 520px) { .guesses { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     .g { display: flex; gap: 8px; align-items: center; background: #12301f; border-radius: 8px; padding: 4px; font-size: .85rem; }
     .g img { width: 44px; height: 58px; object-fit: cover; border-radius: 6px; }
     .ok { color: #7ee08a; } .ko { color: #ff9b9b; }
