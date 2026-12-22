@@ -1,6 +1,7 @@
 import { loadData, loadTreematch, tmVote, tmMyVotes, tmResults, getAnswers } from "./api.js";
 import { $, esc, snow, openLightbox } from "./common.js";
 import { TEST_PHASE } from "./config.js";
+import { tmRanking, tmRankingHtml } from "./tmrank.js";
 
 snow();
 const app = $("#app");
@@ -114,43 +115,11 @@ async function showResults() {
     const r = await tmResults();
     // Noms des makers seulement une fois les réponses publiques (sinon « Sapin #k »)
     const names = await getAnswers().then((a) => Object.fromEntries(a.map((x) => [x.tree_id, x.maker]))).catch(() => ({}));
-    const byId = Object.fromEntries(r.duels.map((d) => [d.tree_id, d]));
-    const items = trees.map((t, i) => {
-      const d = byId[t.id] || { challenger: 0, tree: 0 };
-      const tot = d.challenger + d.tree;
-      return { t, i, tot, win: d.tree, pct: tot ? (d.tree / tot) * 100 : null };
-    });
-    // Classement : % de duels gagnés contre Pierre (puis nombre de votes) ; sans vote en dernier
-    const ranked = items.filter((x) => x.tot).sort((a, b) => b.pct - a.pct || b.tot - a.tot)
-      .concat(items.filter((x) => !x.tot));
-    const above = ranked.filter((x) => x.tot && x.pct > 50).length;
-    const pierreWins = items.filter((x) => x.tot && x.pct < 50).length;
-    const rows = [];
-    let rank = 0;
-    ranked.forEach((x, k) => {
-      if (k === above) rows.push(refRow(++rank));
-      rows.push(treeRow(x, ++rank));
-    });
-    if (above === ranked.length) rows.push(refRow(++rank));
-
-    function label(x) { return names[x.t.id] ? `${esc(names[x.t.id])} <span class="muted">#${x.i + 1}</span>` : `Sapin #${x.i + 1}`; }
-    function treeRow(x, n) {
-      const pct = x.pct === null ? null : Math.round(x.pct);
-      const tag = x.pct === null ? "pas encore de vote" : x.pct > 50 ? "plus beau que Pierre" : x.pct < 50 ? "battu par Pierre" : "à égalité avec Pierre";
-      return `<div class="tm-rank ${x.pct > 50 ? "up" : ""}">
-        <span class="tm-n">${n}</span><img src="${esc(x.t.image)}" alt="">
-        <div><b>${label(x)}</b><div class="tm-split"><i style="width:${pct ?? 0}%"></i></div>
-          <span class="muted">${pct === null ? "" : `bat Pierre dans ${pct} % des votes (${x.win}/${x.tot}) · `}${tag}</span></div></div>`;
-    }
-    function refRow(n) {
-      return `<div class="tm-rank ref"><span class="tm-n">${n}</span><img src="${esc(ch.image)}" alt="">
-        <div><b>🎅 Sapin de ${esc(ch.name)}</b> <span class="muted">— la référence</span><br>
-        <span class="muted">au-dessus : les sapins préférés au sien · en dessous : ceux qu'il bat</span></div></div>`;
-    }
+    const { rows, challengerWins: pierreWins } = tmRanking(trees, r.duels);
     $("#global").innerHTML = `<h2>🏆 Classement des sapins</h2>
       <p class="notice">${r.voters} votant${r.voters > 1 ? "s" : ""} · basé sur tous les duels contre le sapin de ${esc(ch.name)} ·
         Pierre remporte <b>${pierreWins} duel${pierreWins > 1 ? "s" : ""} sur ${trees.length}</b></p>
-      <div class="tm-ranking">${rows.join("")}</div>
+      <div class="tm-ranking">${tmRankingHtml(rows, { ch, names })}</div>
       <p class="notice"><a href="#" id="again">↻ Actualiser</a></p>`;
     $("#again").onclick = (e) => { e.preventDefault(); showResults(); };
   } catch (e) {

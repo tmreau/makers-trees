@@ -57,3 +57,29 @@ revoke all on function public.treematch_vote(text, text, text), public.treematch
 grant execute on function public.treematch_vote(text, text, text) to anon;
 grant execute on function public.treematch_my_votes(text) to anon;
 grant execute on function public.treematch_results() to anon;
+
+-- Détail des votes par personne (organisateur uniquement, même mot de passe que /admin)
+create or replace function public.admin_treematch(p_password text) returns json
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if not admin_check(p_password) then
+    perform pg_sleep(1);
+    raise exception 'BAD_PASSWORD';
+  end if;
+  return json_build_object(
+    'voters', coalesce((select json_agg(v order by v.last_vote desc) from (
+                 select email,
+                        json_object_agg(tree_id, winner) as votes,
+                        count(*) as n,
+                        count(*) filter (where winner = 'challenger') as challenger,
+                        max(created_at) as last_vote
+                   from treematch_votes group by email) v), '[]'::json),
+    'duels',  coalesce((select json_agg(d) from (
+                 select tree_id,
+                        count(*) filter (where winner = 'challenger') as challenger,
+                        count(*) filter (where winner = 'tree')       as tree
+                   from treematch_votes group by tree_id) d), '[]'::json)
+  );
+end $$;
+revoke all on function public.admin_treematch(text) from public;
+grant execute on function public.admin_treematch(text) to anon;

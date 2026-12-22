@@ -17,8 +17,9 @@
     .btn-red { background: var(--red); color: #fff; font-weight: 700; }
     .btn-soft { background: #ffffff22; color: #fff; }
     table.res td, table.res th { vertical-align: middle; }
-    tr.player { cursor: pointer; }
-    tr.player:hover { background: #ffffff0d; }
+    tr.player, tr.voter { cursor: pointer; }
+    tr.player:hover, tr.voter:hover { background: #ffffff0d; }
+    h3 { margin: 18px 0 8px; }
     tr.detail td { background: #0b1f16; }
     .guesses { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; padding: 6px 0; }
     @media (max-width: 900px) { .guesses { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
@@ -46,10 +47,12 @@
   <script type="module">
     import { SUPABASE_URL, SUPABASE_ANON_KEY } from "../js/config.js";
     import { esc, formatCountdown, PRIZES, medal } from "../js/common.js";
+    import { tmRanking, tmRankingHtml } from "../js/tmrank.js";
 
     const app = document.getElementById("app");
     const KEY = "mt:admin";
     let data = null, trees = null, open = new Set(), timer = null;
+    let tm = null, tmCfg = null, tmErr = "", tmOpen = new Set();
 
     async function rpc(fn, body) {
       const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
@@ -81,13 +84,45 @@
 
     async function load(pw) {
       if (!trees) trees = (await (await fetch("../data/trees.json", { cache: "no-store" })).json()).trees;
+      if (!tmCfg) tmCfg = await (await fetch("../data/treematch.json", { cache: "no-store" })).json();
       data = await rpc("admin_results", { p_password: pw });
+      try { tm = await rpc("admin_treematch", { p_password: pw }); tmErr = ""; if (!Array.isArray(tm?.duels) || !Array.isArray(tm?.voters)) throw new Error("Réponse TreeMatch inattendue."); }
+      catch (e) { tm = null; tmErr = /admin_treematch|PGRST202/.test(e.message) ? "Lance le script migration-05-treematch.sql dans Supabase pour activer TreeMatch." : e.message; }
     }
 
     function start(pw) {
       render(pw);
       clearInterval(timer);
       timer = setInterval(async () => { try { await load(pw); render(pw); } catch {} }, 20000);
+    }
+
+    function treematchHtml() {
+      if (!tm) return `<div class="panel"><h2>⚔️ TreeMatch</h2><p class="notice">${esc(tmErr || "Chargement…")}</p></div>`;
+      const ch = tmCfg.challenger;
+      const { rows, challengerWins } = tmRanking(trees, tm.duels);
+      const totalVotes = tm.duels.reduce((a, d) => a + d.challenger + d.tree, 0);
+      const complete = tm.voters.filter((v) => v.n >= trees.length).length;
+      return `<div class="panel">
+        <h2>⚔️ TreeMatch <span class="muted">(sapin de ${esc(ch.name)} contre chaque sapin)</span></h2>
+        <div class="stats">
+          <div class="stat"><b>${tm.voters.length}</b>votants</div>
+          <div class="stat"><b>${complete}</b>ont fini les ${trees.length} duels</div>
+          <div class="stat"><b>${totalVotes}</b>votes</div>
+          <div class="stat"><b>${challengerWins}/${trees.length}</b>duels gagnés par ${esc(ch.name)}</div>
+        </div>
+        <h3>🏆 Classement des sapins</h3>
+        <div class="tm-ranking">${tmRankingHtml(rows, { ch, names: data.answers, prefix: "../" })}</div>
+        <h3>Votants <span class="muted">(clique sur une ligne pour voir ses votes)</span></h3>
+        ${tm.voters.length ? `<table class="res"><thead><tr><th>E-mail</th><th>Duels votés</th><th>Pour ${esc(ch.name)}</th><th>Dernier vote</th></tr></thead><tbody>
+          ${tm.voters.map((v) => `<tr class="voter" data-e="${esc(v.email)}">
+              <td>${esc(v.email)}</td><td>${v.n} / ${trees.length}</td><td>${v.challenger}</td><td>${fmt(v.last_vote)}</td></tr>
+            ${tmOpen.has(v.email) ? `<tr class="detail"><td colspan="4"><div class="guesses">${trees.map((t, j) => {
+              const w = v.votes[t.id];
+              return `<div class="g"><img src="../${esc(w === "challenger" ? ch.image : t.image)}" alt=""><div>#${j + 1}<br>
+                ${!w ? `<span class="muted">pas voté</span>` : w === "challenger" ? `<span class="ko">🎅 ${esc(ch.name)}</span>` : `<span class="ok">🎄 ${esc(data.answers[t.id] || "#" + (j + 1))}</span>`}</div></div>`;
+            }).join("")}</div></td></tr>` : ""}`).join("")}
+        </tbody></table>` : `<p class="notice">Personne n'a encore voté.</p>`}
+      </div>`;
     }
 
     function render(pw) {
@@ -135,6 +170,7 @@
                 }).join("")}</div></td></tr>` : ""}`).join("")}
           </tbody></table>` : `<p class="notice">Personne n'a encore joué.</p>`}
         </div>
+        ${treematchHtml()}
         <div class="panel">
           <h2>Par sapin <span class="muted">(bonne réponse et taux de réussite)</span></h2>
           <div class="treestats">${perTree.map(({ t, i, ok, pct }) => `
@@ -143,6 +179,9 @@
               <div class="bar"><i style="width:${pct}%"></i></div></div></div>`).join("")}</div>
         </div>`;
 
+      app.querySelectorAll("tr.voter").forEach((tr) => tr.onclick = () => {
+        const e = tr.dataset.e; tmOpen.has(e) ? tmOpen.delete(e) : tmOpen.add(e); render(pw);
+      });
       app.querySelectorAll("tr.player").forEach((tr) => tr.onclick = () => {
         const i = +tr.dataset.i; open.has(i) ? open.delete(i) : open.add(i); render(pw);
       });
